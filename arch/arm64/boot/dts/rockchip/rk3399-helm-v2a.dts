@@ -174,9 +174,10 @@
 		};
 	};
 	pcie {
-                pcie_perstn: pcie-perstn {
-                        rockchip,pins = <0 RK_PB4 RK_FUNC_GPIO &pcfg_pull_down>;
-                };
+		pcie_perstn: pcie-perstn {
+			rockchip,pins = <0 RK_PB4 RK_FUNC_GPIO &pcfg_pull_none>;
+			bias-disable;
+		};
 		pci_clkreqnb: pci-clkreqnb {
 			rockchip,pins = <4 RK_PD0 1 &pcfg_pull_none>;
 		};
@@ -482,6 +483,11 @@
 	regulator-min-microvolt = <5000000>;
 };
 
+&vcc3v3_sys {
+	/* from 4.4 */
+	vin-supply = <&vcc5v0_sys>;
+};
+
 &gpio2 {
 	/*
 	 * In 4.4, uart0_gpios was initialized by
@@ -648,11 +654,21 @@
 &pcie0 { /* /pcie@f8000000" */
 	status = "okay";
 
-	/* 4.4 had GPIO_ACTIVE_HIGH */
-	reset-gpios = <&gpio0 RK_PB4 GPIO_ACTIVE_LOW>; /* from 4.4 */
-	/* pci_clkreqnb is from 4.4 */
-	/* pcie_clkreqn_cpm is from 6.12 */
-	pinctrl-0 = <&pcie_perstn &pcie_clkreqn_cpm &pci_clkreqnb>;
+	/*
+	 * Newer pcie drivers supposedly use reset-gpios, but some older
+	 * and/or Armbian specific drivers still use ep-gpios, so just
+	 * define both properties with identical values. Verify that
+	 * gpio0 pin 12 (0x1c) is used:
+	 * - sudo gpioinfo 0
+	 * - sudo cat /sys/kernel/debug/gpio
+	 */
+	reset-gpios = <&gpio0 RK_PB4 GPIO_ACTIVE_HIGH>; /* from 4.4 ep-gpios */
+	ep-gpios = <&gpio0 RK_PB4 GPIO_ACTIVE_HIGH>; /* from 4.4 ep-gpios */
+	pinctrl-0 = <&pcie_perstn &pci_clkreqnb>; /* pci_clkreqnb from 4.4 */
+
+	phy-names = "pcie-phy";
+	phys = <&pcie_phy>;
+	num-lanes = <1>;
 
 	/* Specify supplies to avoid dummy regulators messages */
 	vpcie3v3-supply = <&vcc3v3_sys>;
@@ -660,16 +676,14 @@
 	/delete-property/ vpcie0v9-supply;
 	/delete-property/ vpcie12v-supply;
 
-	/* Give EP time after power/refclk before scanning */
-	bus-scan-delay-ms = <100>;
+	bus-scan-delay-ms = <300>;
 };
 
-&vcc3v3_sys {
-	/* from 4.4 */
-	vin-supply = <&vcc5v0_sys>;
+&pcie_phy { /* /syscon@ff770000/pcie-phy */
+	status = "okay";
+	#phy-cells = <0x00>;
+	rockchip,grf = <&grf>;
 };
-
-&pcie_phy { status = "okay"; }; /* /syscon@ff770000/pcie-phy */
 
 &io_domains { /* /syscon@ff770000/io-domains" */
 	status = "okay";
